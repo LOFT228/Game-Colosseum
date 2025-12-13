@@ -186,11 +186,9 @@ export function useGame() {
   const submitScore = async (walletAddress: string, score: number) => {
     try {
       console.log(`Submitting score: ${score} for wallet ${walletAddress}`);
-      const response = await fetch('http://localhost:5000/api/leaderboard', {
+      const { authenticatedFetch } = await import('../utils/api');
+      const response = await authenticatedFetch('/api/leaderboard', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify({ 
           walletAddress, 
           score,

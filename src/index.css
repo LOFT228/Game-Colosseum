@@ -1,14 +1,17 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600;1,700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600;1,700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
+  font-family: 'Inter', system-ui, Avenir, Helvetica, Arial, sans-serif;
   line-height: 1.5;
   font-weight: 400;
-  color-scheme: light dark;
+  color-scheme: dark;
   color: rgba(255, 255, 255, 0.87);
-  background-color: #1D1B2E;
+  background-color: #020102;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -19,9 +22,196 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  background: #020102;
+  /* Hide scrollbar but keep functionality */
+  overflow-y: scroll;
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE and Edge */
+}
+
+/* Hide scrollbar for Chrome, Safari and Opera */
+body::-webkit-scrollbar {
+  display: none;
+}
+
+html {
+  /* Hide scrollbar but keep functionality */
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE and Edge */
+}
+
+/* Hide scrollbar for Chrome, Safari and Opera */
+html::-webkit-scrollbar {
+  display: none;
 }
 
 #root {
   width: 100%;
   min-height: 100vh;
+}
+
+/* Glassmorphism utility classes */
+.glass {
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.glass-blue {
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.glass-purple {
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+/* Wallet adapter button styles */
+.wallet-adapter-button {
+  background: rgba(0, 0, 0, 0.4) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: white !important;
+  font-weight: 500 !important;
+  transition: all 0.2s !important;
+}
+
+.wallet-adapter-button:hover {
+  background: rgba(0, 0, 0, 0.6) !important;
+  transform: scale(1.05) !important;
+}
+
+.wallet-adapter-button-trigger {
+  background: rgba(0, 0, 0, 0.4) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+/* Figma button style */
+.btn-figma {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  padding: 14px 21px;
+  gap: 8px;
+  isolation: isolate;
+  background: linear-gradient(0deg, #FFA366, #FFA366), rgba(51, 51, 51, 0.3);
+  background-blend-mode: plus-darker, normal;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 
+    0px 0px 2px rgba(0, 0, 0, 0.1),
+    0px 1px 8px rgba(0, 0, 0, 0.1),
+    inset 3px 3px 0.5px -3.5px rgba(255, 255, 255, 0.75),
+    inset 3px 3px 0.5px -3.5px rgba(255, 255, 255, 0.8),
+    inset 1px 1px 1px 0.5px rgba(255, 255, 255, 0.75),
+    inset -1px -1px 1px 0.5px rgba(255, 255, 255, 0.75),
+    inset 0px 0px 1px 1px rgba(255, 255, 255, 0.15),
+    inset 0px 0px 1px 1px #999999,
+    inset 0px 0px 16px #F2F2F2;
+  border-radius: 100px;
+  transition: all 0.3s ease;
+  border: none;
+  color: #ffffff !important;
+}
+
+.btn-figma:hover {
+  transform: scale(1.05);
+  background: linear-gradient(0deg, #FFB380, #FF8C4D), rgba(51, 51, 51, 0.3);
+  box-shadow: 
+    0px 0px 4px rgba(255, 163, 102, 0.3),
+    0px 2px 12px rgba(0, 0, 0, 0.2),
+    inset 3px 3px 0.5px -3.5px rgba(255, 255, 255, 0.85),
+    inset 3px 3px 0.5px -3.5px rgba(255, 255, 255, 0.9),
+    inset 1px 1px 1px 0.5px rgba(255, 255, 255, 0.85),
+    inset -1px -1px 1px 0.5px rgba(255, 255, 255, 0.85),
+    inset 0px 0px 1px 1px rgba(255, 255, 255, 0.2),
+    inset 0px 0px 1px 1px #999999,
+    inset 0px 0px 16px #F2F2F2;
+}
+
+.btn-figma:active {
+  transform: scale(0.98);
+  box-shadow: 
+    0px 0px 1px rgba(0, 0, 0, 0.1),
+    0px 1px 4px rgba(0, 0, 0, 0.1),
+    inset 3px 3px 0.5px -3.5px rgba(255, 255, 255, 0.65),
+    inset 3px 3px 0.5px -3.5px rgba(255, 255, 255, 0.7),
+    inset 1px 1px 1px 0.5px rgba(255, 255, 255, 0.65),
+    inset -1px -1px 1px 0.5px rgba(255, 255, 255, 0.65),
+    inset 0px 0px 1px 1px rgba(255, 255, 255, 0.1),
+    inset 0px 0px 1px 1px #999999,
+    inset 0px 0px 16px #F2F2F2;
+}
+
+/* Smaller button variant */
+.btn-figma-sm {
+  padding: 8px 20px;
+  gap: 10px;
+  border-radius: 50px;
+}
+
+/* Icon button variant */
+.btn-figma-icon {
+  padding: 10px;
+  gap: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Typography styles */
+.heading-script {
+  font-family: 'Cormorant Garamond', serif;
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: 0px;
+  color: #F8A887;
+}
+
+.text-accent-italic {
+  font-family: 'Cormorant Garamond', serif;
+  font-style: italic;
+  font-weight: 500;
+}
+
+.heading-italic-serif {
+  font-family: 'Playfair Display', serif;
+  font-style: italic;
+  font-weight: 600;
+}
+
+.text-main {
+  color: #ffffff;
+}
+
+.text-sub {
+  color: #999999;
+}
+
+/* Shimmer animation for loading bar */
+@keyframes shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-shimmer {
+  animation: shimmer 2s infinite;
 }

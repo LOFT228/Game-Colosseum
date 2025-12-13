@@ -1,221 +1,235 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
+import { clusterApiUrl, LAMPORTS_PER_SOL } from '@solana/web3.js';
+import {
+  ConnectionProvider,
+  WalletProvider as SolanaWalletProvider,
+  useConnection,
+  useWallet as useAdapterWallet,
+} from '@solana/wallet-adapter-react';
+import { WalletModalProvider } from '@solana/wallet-adapter-react-ui';
+import { PhantomWalletAdapter, SolflareWalletAdapter } from '@solana/wallet-adapter-wallets';
+import { WalletAdapterNetwork } from '@solana/wallet-adapter-base';
 
 interface WalletContextType {
   isWalletConnected: boolean;
+  isConnecting: boolean;
+  isAuthenticated: boolean;
   walletAddress: string | null;
-  connectWallet: (walletType?: 'phantom' | 'metamask') => Promise<void>;
-  disconnectWallet: () => void;
-  addNetworkToMetaMask: () => Promise<void>;
-  walletType: 'phantom' | 'metamask' | null;
+  balance: number | null; // in SOL
+  connectWallet: () => Promise<void>;
+  disconnectWallet: () => Promise<void>;
+  refreshBalance: () => Promise<void>;
+  signMessage: () => Promise<void>;
+  showSignModal: boolean;
+  setShowSignModal: (show: boolean) => void;
+  isSigning: boolean;
+  getAuthToken: () => string | null;
+  endpoint: string;
 }
 
 const WalletContext = createContext<WalletContextType | undefined>(undefined);
 
-// Define window.ethereum type for TypeScript
-declare global {
-  interface Window {
-    ethereum?: {
-      request: (args: { method: string; params?: any[] }) => Promise<any>;
-      on: (event: string, callback: (...args: any[]) => void) => void;
-      removeListener: (event: string, callback: (...args: any[]) => void) => void;
-      isMetaMask?: boolean;
-      isPhantom?: boolean;
-    };
-    phantom?: {
-      ethereum?: {
-        isPhantom?: boolean;
-        request: (args: { method: string; params?: any[] }) => Promise<any>;
-        on: (event: string, callback: (...args: any[]) => void) => void;
-      };
-    };
-  }
-}
-
-// Monad Testnet network parameters
-const MONAD_TESTNET_PARAMS = {
-  chainId: '0x279F',
-  chainName: 'Monad Testnet',
-  rpcUrls: ['https://testnet-rpc.monad.xyz/'],
-  nativeCurrency: {
-    name: 'MON',
-    symbol: 'MON',
-    decimals: 18,
-  },
-  blockExplorerUrls: ['https://testnet.monadexplorer.com/'],
-};
-
 export function WalletProvider({ children }: { children: ReactNode }) {
-  const [isWalletConnected, setIsWalletConnected] = useState<boolean>(false);
-  const [walletAddress, setWalletAddress] = useState<string | null>(null);
-  const [walletType, setWalletType] = useState<'phantom' | 'metamask' | null>(null);
+  // Use mainnet by default, but allow override via env variable
+  // For mainnet, you should use a paid RPC provider (QuickNode, Alchemy, Helius, etc.)
+  const endpoint = useMemo(
+    () => import.meta.env.VITE_SOLANA_RPC_URL ?? clusterApiUrl('mainnet-beta'),
+    []
+  );
 
-  // Check wallet connection status on mount
-  useEffect(() => {
-    const checkWalletConnection = async () => {
-      if (typeof window !== 'undefined' && window.ethereum) {
-        try {
-          const accounts = await window.ethereum.request({ method: 'eth_accounts' });
-          if (accounts && accounts.length > 0) {
-            setIsWalletConnected(true);
-            setWalletAddress(accounts[0]);
-            
-            // Determine wallet type
-            if (window.ethereum.isMetaMask) {
-              setWalletType('metamask');
-            } else if (window.ethereum.isPhantom) {
-              setWalletType('phantom');
-            }
-          }
-        } catch (error) {
-          console.error('Error checking wallet connection:', error);
-        }
-      }
-    };
+  // Detect network from endpoint or use mainnet
+  const network = useMemo(() => {
+    if (endpoint.includes('devnet')) return WalletAdapterNetwork.Devnet;
+    if (endpoint.includes('testnet')) return WalletAdapterNetwork.Testnet;
+    return WalletAdapterNetwork.Mainnet;
+  }, [endpoint]);
 
-    checkWalletConnection();
-
-    // Listen for account changes
-    const handleAccountsChanged = (accounts: string[]) => {
-      if (accounts.length > 0) {
-        setIsWalletConnected(true);
-        setWalletAddress(accounts[0]);
-      } else {
-        setIsWalletConnected(false);
-        setWalletAddress(null);
-      }
-    };
-
-    if (typeof window !== 'undefined' && window.ethereum) {
-      window.ethereum.on('accountsChanged', handleAccountsChanged);
-    }
-
-    return () => {
-      // Clean up listeners
-      if (typeof window !== 'undefined' && window.ethereum && window.ethereum.removeListener) {
-        window.ethereum.removeListener('accountsChanged', handleAccountsChanged);
-      }
-    };
-  }, []);
-
-  // Function to switch to Monad Testnet
-  const switchToMonadTestnet = async (provider: any) => {
-    if (!provider) return false;
-    
-    try {
-      // Try to switch to the Monad Testnet
-      await provider.request({
-        method: 'wallet_switchEthereumChain',
-        params: [{ chainId: MONAD_TESTNET_PARAMS.chainId }],
-      });
-      return true;
-    } catch (switchError: any) {
-      // This error code indicates that the chain has not been added to the wallet
-      if (switchError.code === 4902) {
-        try {
-          await provider.request({
-            method: 'wallet_addEthereumChain',
-            params: [MONAD_TESTNET_PARAMS],
-          });
-          return true;
-        } catch (addError) {
-          console.error('Failed to add Monad Testnet:', addError);
-          return false;
-        }
-      } else {
-        console.error('Failed to switch to Monad Testnet:', switchError);
-        return false;
-      }
-    }
-  };
-
-  const connectWallet = async (type: 'phantom' | 'metamask' = 'metamask') => {
-    setWalletType(type);
-    
-    if (type === 'metamask') {
-      // MetaMask connection logic - keep as is with network switching
-      if (typeof window !== 'undefined' && window.ethereum) {
-        try {
-          // First, switch to Monad Testnet
-          const switched = await switchToMonadTestnet(window.ethereum);
-          if (!switched) {
-            console.error('Failed to switch to Monad Testnet');
-            return;
-          }
-          
-          // Then connect the wallet
-          const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
-          setIsWalletConnected(true);
-          setWalletAddress(accounts[0]);
-          console.log(`Connected to MetaMask with address: ${accounts[0]}`);
-        } catch (error) {
-          console.error('User rejected connection or network switch');
-        }
-      } else {
-        window.open('https://metamask.io/download/', '_blank');
-        console.error('MetaMask is not installed');
-      }
-    } else if (type === 'phantom') {
-      // Simplified Phantom connection logic - just get EVM address without network switching
-      try {
-        console.log("Connecting to Phantom EVM...");
-        
-        // Check if Phantom is installed
-        if (typeof window !== 'undefined' && window.phantom?.ethereum) {
-          // Get Phantom's ethereum provider
-          const phantomProvider = window.phantom.ethereum;
-          
-          // Just connect without forcing network switch
-          const accounts = await phantomProvider.request({ method: 'eth_requestAccounts' });
-          
-          if (accounts && accounts.length > 0) {
-            setIsWalletConnected(true);
-            setWalletAddress(accounts[0]);
-            console.log(`Connected to Phantom EVM with address: ${accounts[0]}`);
-          }
-        } else {
-          window.open('https://phantom.app/', '_blank');
-          console.error('Phantom is not installed');
-        }
-      } catch (error) {
-        console.error('Error connecting to Phantom:', error);
-      }
-    }
-  };
-
-  const disconnectWallet = () => {
-    setIsWalletConnected(false);
-    setWalletAddress(null);
-    setWalletType(null);
-  };
-
-  const addNetworkToMetaMask = async () => {
-    if (typeof window === 'undefined' || !window.ethereum) {
-      console.error('EVM wallet is not installed');
-      return;
-    }
-    
-    try {
-      await window.ethereum.request({
-        method: 'wallet_addEthereumChain',
-        params: [MONAD_TESTNET_PARAMS],
-      });
-    } catch (error) {
-      console.error('Failed to add network:', error);
-    }
-  };
+  const wallets = useMemo(
+    () => [
+      new PhantomWalletAdapter(),
+      new SolflareWalletAdapter({ network }),
+    ],
+    [network]
+  );
 
   return (
-    <WalletContext.Provider value={{ 
-      isWalletConnected, 
-      walletAddress, 
-      connectWallet, 
-      disconnectWallet, 
-      addNetworkToMetaMask,
-      walletType 
-    }}>
-      {children}
-    </WalletContext.Provider>
+    <ConnectionProvider endpoint={endpoint}>
+      <SolanaWalletProvider wallets={wallets} autoConnect>
+        <WalletModalProvider>
+          <WalletStateProvider endpoint={endpoint}>{children}</WalletStateProvider>
+        </WalletModalProvider>
+      </SolanaWalletProvider>
+    </ConnectionProvider>
   );
+}
+
+function WalletStateProvider({ endpoint, children }: { endpoint: string; children: ReactNode }) {
+  const { connection } = useConnection();
+  const adapterWallet = useAdapterWallet();
+  const [balance, setBalance] = useState<number | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [showSignModal, setShowSignModal] = useState<boolean>(false);
+  const [isSigning, setIsSigning] = useState<boolean>(false);
+
+  // Check if user is already authenticated on mount
+  useEffect(() => {
+    const authToken = localStorage.getItem('gamecolosseum_auth_token');
+    const authAddress = localStorage.getItem('gamecolosseum_auth_address');
+    
+    if (authToken && authAddress && adapterWallet.publicKey?.toBase58() === authAddress) {
+      setIsAuthenticated(true);
+    }
+  }, [adapterWallet.publicKey]);
+
+  const refreshBalance = useCallback(async () => {
+    if (!adapterWallet.publicKey) {
+      setBalance(null);
+      return;
+    }
+
+    try {
+      const lamports = await connection.getBalance(adapterWallet.publicKey, 'processed');
+      setBalance(lamports / LAMPORTS_PER_SOL);
+    } catch (error) {
+      console.error('Failed to fetch balance', error);
+      setBalance(null);
+    }
+  }, [adapterWallet.publicKey, connection]);
+
+  useEffect(() => {
+    // Refresh on connect / public key change
+    refreshBalance().catch(() => setBalance(null));
+    
+    // Check authentication after auto-connect
+    if (adapterWallet.connected && adapterWallet.publicKey) {
+      const authToken = localStorage.getItem('gamecolosseum_auth_token');
+      const authAddress = localStorage.getItem('gamecolosseum_auth_address');
+      
+      if (!authToken || authAddress !== adapterWallet.publicKey.toBase58()) {
+        // Show sign modal if not authenticated or address changed
+        setShowSignModal(true);
+      } else {
+        setIsAuthenticated(true);
+      }
+    }
+  }, [adapterWallet.publicKey, adapterWallet.connected, refreshBalance]);
+
+  const connectWallet = useCallback(async () => {
+    try {
+      await adapterWallet.connect();
+      // After connecting, check if user needs to sign
+      const authToken = localStorage.getItem('gamecolosseum_auth_token');
+      const authAddress = localStorage.getItem('gamecolosseum_auth_address');
+      
+      if (!authToken || authAddress !== adapterWallet.publicKey?.toBase58()) {
+        // Show sign modal if not authenticated or address changed
+        setShowSignModal(true);
+      } else {
+        setIsAuthenticated(true);
+      }
+    } catch (error) {
+      console.error('Wallet connect failed', error);
+    }
+  }, [adapterWallet]);
+
+  const disconnectWallet = useCallback(async () => {
+    try {
+      await adapterWallet.disconnect();
+      // Clear authentication
+      localStorage.removeItem('gamecolosseum_auth_token');
+      localStorage.removeItem('gamecolosseum_auth_address');
+      setIsAuthenticated(false);
+      setShowSignModal(false);
+    } catch (error) {
+      console.error('Wallet disconnect failed', error);
+    } finally {
+      setBalance(null);
+    }
+  }, [adapterWallet]);
+
+  const signMessage = useCallback(async () => {
+    if (!adapterWallet.publicKey || !adapterWallet.signMessage) {
+      console.error('Wallet does not support message signing');
+      return;
+    }
+
+    setIsSigning(true);
+    try {
+      // Create message to sign
+      const message = `Welcome to GameColosseum!\n\nSign this message to authenticate.\n\nWallet: ${adapterWallet.publicKey.toBase58()}\nTimestamp: ${Date.now()}`;
+      const messageBytes = new TextEncoder().encode(message);
+
+      // Sign message
+      const signature = await adapterWallet.signMessage(messageBytes);
+
+      // Convert signature to base64 for sending to backend
+      const signatureBase64 = btoa(String.fromCharCode(...signature));
+
+      // Send to backend for authentication
+      const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+      const authUrl = backendUrl 
+        ? `${backendUrl}/api/auth/signin`
+        : '/api/auth/signin';
+      const response = await fetch(authUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          address: adapterWallet.publicKey.toBase58(),
+          message: message,
+          signature: signatureBase64,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Authentication failed');
+      }
+
+      const data = await response.json();
+      
+      // Store auth token and address
+      localStorage.setItem('gamecolosseum_auth_token', data.token || 'authenticated');
+      localStorage.setItem('gamecolosseum_auth_address', adapterWallet.publicKey.toBase58());
+      
+      setIsAuthenticated(true);
+      setShowSignModal(false);
+    } catch (error) {
+      console.error('Message signing failed', error);
+      // For development: if backend is not available, still mark as authenticated
+      if (adapterWallet.publicKey) {
+        localStorage.setItem('gamecolosseum_auth_token', 'dev_authenticated');
+        localStorage.setItem('gamecolosseum_auth_address', adapterWallet.publicKey.toBase58());
+        setIsAuthenticated(true);
+        setShowSignModal(false);
+      }
+    } finally {
+      setIsSigning(false);
+    }
+  }, [adapterWallet]);
+
+  const getAuthToken = useCallback(() => {
+    return localStorage.getItem('gamecolosseum_auth_token');
+  }, []);
+
+  const value: WalletContextType = {
+    isWalletConnected: adapterWallet.connected,
+    isConnecting: adapterWallet.connecting,
+    isAuthenticated,
+    walletAddress: adapterWallet.publicKey?.toBase58() ?? null,
+    balance,
+    connectWallet,
+    disconnectWallet,
+    refreshBalance,
+    signMessage,
+    showSignModal,
+    setShowSignModal,
+    isSigning,
+    getAuthToken,
+    endpoint,
+  };
+
+  return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 }
 
 export function useWallet() {

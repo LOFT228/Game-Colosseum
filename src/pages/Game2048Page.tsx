@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RotateCcw } from 'lucide-react';
-import { ethers } from 'ethers';
 import { useNavigate } from 'react-router-dom';
 import { Board } from '../components/Board';
 import { useGame } from '../hooks/useGame';
 import { useWallet } from '../context/WalletContext';
 import { Header } from '../components/Header';
-import GamePayment from '../artifacts/GamePayment.json'; // Імпортуйте ABI вашого смарт-контракту
+import { useConnection, useWallet as useAdapterWallet } from '@solana/wallet-adapter-react';
+import { payForGame } from '../utils/solanaPayment';
+import { Loader } from '../components/Loader';
 
 export function Game2048Page() {
   const {
@@ -20,11 +21,14 @@ export function Game2048Page() {
   } = useGame();
 
   const { isWalletConnected, walletAddress, connectWallet } = useWallet();
+  const { connection } = useConnection();
+  const wallet = useAdapterWallet();
   const navigate = useNavigate();
 
   const [isGameStarted, setIsGameStarted] = useState(false);
   const [isTransactionInProgress, setIsTransactionInProgress] = useState(false);
   const [hasAttemptedConnection, setHasAttemptedConnection] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const savedGameState = localStorage.getItem('2048-game-state');
@@ -82,113 +86,127 @@ export function Game2048Page() {
   }, [isGameOver, isWalletConnected, walletAddress, bestScore, submitScore]);
 
   const handleStartGame = async () => {
-    if (!isWalletConnected) {
+    if (!isWalletConnected || !wallet.publicKey) {
       connectWallet();
       return;
     }
 
-    if (typeof window.ethereum === 'undefined') {
-      console.log('Please install MetaMask!');
-      return;
-    }
-
     setIsTransactionInProgress(true);
-    try {
-      const provider = new ethers.providers.Web3Provider(window.ethereum);
-      const signer = provider.getSigner();
-      const contract = new ethers.Contract('0xA48fF22535d2B9b9b6732ac85c07Fdb29Db4c150', GamePayment.abi, signer);
+    setError(null);
 
-      const tx = await contract.payForGame({
-        value: ethers.utils.parseEther("0.002"),
-      });
-      await tx.wait(); // Чекаємо на підтвердження транзакції
+    try {
+      const signature = await payForGame(connection, wallet, '2048');
+      console.log('Game started. Transaction:', signature);
 
       setIsGameStarted(true);
       resetGame();
-      localStorage.setItem('2048-game-state', 'started'); // Зберегти стан гри
-    } catch (error) {
-      console.error("Payment failed");
+      localStorage.setItem('2048-game-state', 'started');
+    } catch (error: any) {
+      console.error("Transaction failed:", error);
+      setError(error.message || 'Transaction failed. Please try again.');
     } finally {
       setIsTransactionInProgress(false);
     }
   };
 
   const handleResetGame = async () => {
-    if (!isWalletConnected) {
+    if (!isWalletConnected || !wallet.publicKey) {
       connectWallet();
       return;
     }
 
-    if (typeof window.ethereum === 'undefined') {
-      console.log('Please install MetaMask!');
-      return;
-    }
-
     setIsTransactionInProgress(true);
+    setError(null);
+
     try {
-      const provider = new ethers.providers.Web3Provider(window.ethereum);
-      const signer = provider.getSigner();
-      const contract = new ethers.Contract('0xA48fF22535d2B9b9b6732ac85c07Fdb29Db4c150', GamePayment.abi, signer);
+      const signature = await payForGame(connection, wallet, '2048');
+      console.log('Game reset. Transaction:', signature);
 
-      const tx = await contract.payForGame({
-        value: ethers.utils.parseEther("0.002"),
-      });
-      await tx.wait(); // Чекаємо на підтвердження транзакції
-
-      resetGame(); // Скидаємо гру після успішної оплати
-    } catch (error) {
-      console.error("Payment failed");
+      resetGame();
+    } catch (error: any) {
+      console.error("Payment failed:", error);
+      setError(error.message || 'Payment failed. Please try again.');
     } finally {
       setIsTransactionInProgress(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#1D1B2E] text-white">
+    <div className="min-h-screen bg-[#020102] text-white">
       {/* Header */}
       <Header />
 
       {/* Game Area */}
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto px-4 py-8 pt-24">
         <div className="max-w-2xl mx-auto">
-          <div className="bg-[#15141c] rounded-2xl p-6">
+          <div 
+            className="rounded-2xl p-6"
+            style={{
+              background: 'rgba(0, 0, 0, 0.4)',
+              backdropFilter: 'blur(12px)',
+              WebkitBackdropFilter: 'blur(12px)',
+              border: '1px solid rgba(255, 255, 255, 0.1)',
+            }}
+          >
             <div className="flex flex-col gap-4 mb-6">
               <div className="flex justify-between items-center">
-                <h1 className="text-4xl font-bold text-[#836EF9] flex items-center">
+                <h1 className="text-4xl font-bold text-white flex items-center">
                   2048
-                  <span className="ml-2 cursor-pointer" title="Each transaction costs: 0.002 MON">
-                    <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5 text-[#836EF9]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <span className="ml-2 cursor-pointer" title="Only network fee required">
+                    <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5 text-[#F8A887]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M12 4a8 8 0 100 16 8 8 0 000-16z" />
                     </svg>
                   </span>
                 </h1>
                 <div className="flex gap-4">
-                  <div className="bg-[#1C1D26] rounded-lg px-4 py-2">
-                    <p className="text-sm text-[#836EF9] font-medium">Score</p>
+                  <div 
+                    className="rounded-lg px-4 py-2"
+                    style={{
+                      background: 'rgba(0, 0, 0, 0.4)',
+                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                    }}
+                  >
+                    <p className="text-sm text-[#F8A887] font-medium">Score</p>
                     <p className="text-xl font-bold text-white">{score}</p>
                   </div>
-                  <div className="bg-[#1C1D26] rounded-lg px-4 py-2">
-                    <p className="text-sm text-[#836EF9] font-medium">Best</p>
+                  <div 
+                    className="rounded-lg px-4 py-2"
+                    style={{
+                      background: 'rgba(0, 0, 0, 0.4)',
+                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                    }}
+                  >
+                    <p className="text-sm text-[#F8A887] font-medium">Best</p>
                     <p className="text-xl font-bold text-white">{bestScore}</p>
                   </div>
                 </div>
               </div>
             </div>
 
+            {error && (
+              <div className="mb-4 p-3 rounded-lg bg-red-500/20 border border-red-500/50 text-red-300 text-sm">
+                {error}
+              </div>
+            )}
+
+            {isTransactionInProgress && (
+              <div className="mb-4 flex items-center justify-center py-4">
+                <Loader text="Processing transaction..." size="md" />
+              </div>
+            )}
+
             <div className="flex">
               <div className="relative w-[400px]">
                 <Board board={board} />
                 
                 {isGameOver && (
-                  <div className="absolute inset-0 bg-black/50 backdrop-blur-sm rounded-lg flex items-center justify-center animate-appear">
+                  <div className="absolute inset-0 bg-black/70 backdrop-blur-sm rounded-lg flex items-center justify-center">
                     <div className="text-center">
                       <h2 className="text-white text-2xl font-bold mb-4">Game Over!</h2>
                       <button
                         onClick={handleResetGame}
                         disabled={isTransactionInProgress}
-                        className={`w-full p-3 bg-[#15141c] rounded-[23px] transition-all duration-200 
-                                    ${isTransactionInProgress ? 'opacity-50 cursor-not-allowed' : 'hover:bg-[#0f0f1f]'} 
-                                    hover:shadow-md active:scale-95 flex items-center justify-center gap-2 text-[#A0055D] font-bold`}
+                        className="btn-figma w-full py-3 font-semibold text-white disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {isTransactionInProgress ? "Processing..." : "Try Again"}
                       </button>
@@ -202,28 +220,52 @@ export function Game2048Page() {
                 <div className="flex flex-col items-center ml-12 justify-center">
                   <button
                     onClick={() => move('up')}
-                    className="w-16 h-16 bg-[#1C1D26] rounded-lg hover:bg-[#836EF9]/10 transition-all duration-200  hover:shadow-md active:scale-95 mb-2 flex items-center justify-center"
+                    className="w-16 h-16 rounded-lg transition-all duration-200 hover:shadow-md active:scale-95 mb-2 flex items-center justify-center"
+                    style={{
+                      background: 'rgba(0, 0, 0, 0.4)',
+                      backdropFilter: 'blur(8px)',
+                      WebkitBackdropFilter: 'blur(8px)',
+                      border: '1px solid rgba(255, 255, 255, 0.1)',
+                    }}
                   >
-                    <ArrowUp className="w-8 h-8 text-[#836EF9]" />
+                    <ArrowUp className="w-8 h-8 text-[#F8A887]" />
                   </button>
                   <div className="flex gap-2">
                     <button
                       onClick={() => move('left')}
-                      className="w-16 h-16 bg-[#1C1D26] rounded-lg hover:bg-[#836EF9]/10 transition-all duration-200  hover:shadow-md active:scale-95 flex items-center justify-center"
+                      className="w-16 h-16 rounded-lg transition-all duration-200 hover:shadow-md active:scale-95 flex items-center justify-center"
+                      style={{
+                        background: 'rgba(0, 0, 0, 0.4)',
+                        backdropFilter: 'blur(8px)',
+                        WebkitBackdropFilter: 'blur(8px)',
+                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                      }}
                     >
-                      <ArrowLeft className="w-8 h-8 text-[#836EF9]" />
+                      <ArrowLeft className="w-8 h-8 text-[#F8A887]" />
                     </button>
                     <button
                       onClick={() => move('down')}
-                      className="w-16 h-16 bg-[#1C1D26] rounded-lg hover:bg-[#836EF9]/10 transition-all duration-200  hover:shadow-md active:scale-95 flex items-center justify-center"
+                      className="w-16 h-16 rounded-lg transition-all duration-200 hover:shadow-md active:scale-95 flex items-center justify-center"
+                      style={{
+                        background: 'rgba(0, 0, 0, 0.4)',
+                        backdropFilter: 'blur(8px)',
+                        WebkitBackdropFilter: 'blur(8px)',
+                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                      }}
                     >
-                      <ArrowDown className="w-8 h-8 text-[#836EF9]" />
+                      <ArrowDown className="w-8 h-8 text-[#F8A887]" />
                     </button>
                     <button
                       onClick={() => move('right')}
-                      className="w-16 h-16 bg-[#1C1D26] rounded-lg hover:bg-[#836EF9]/10 transition-all duration-200 hover:shadow-md active:scale-95 flex items-center justify-center"
+                      className="w-16 h-16 rounded-lg transition-all duration-200 hover:shadow-md active:scale-95 flex items-center justify-center"
+                      style={{
+                        background: 'rgba(0, 0, 0, 0.4)',
+                        backdropFilter: 'blur(8px)',
+                        WebkitBackdropFilter: 'blur(8px)',
+                        border: '1px solid rgba(255, 255, 255, 0.1)',
+                      }}
                     >
-                      <ArrowRight className="w-8 h-8 text-[#836EF9]" />
+                      <ArrowRight className="w-8 h-8 text-[#F8A887]" />
                     </button>
                   </div>
                 </div>
@@ -234,13 +276,24 @@ export function Game2048Page() {
           {/* Кнопка для скидання */}
           <button
             onClick={isGameStarted ? handleResetGame : handleStartGame}
-            disabled={isTransactionInProgress}
-            className={`mt-4 w-200 p-3 bg-[#15141c] rounded-[23px] transition-all duration-200 
-                        ${isTransactionInProgress ? 'opacity-50 cursor-not-allowed' : 'hover:bg-[#0f0f1f]'} 
-                        hover:shadow-md active:scale-95 flex items-center justify-center gap-2 text-[#836EF9] font-medium`}
+            disabled={isTransactionInProgress || !isWalletConnected}
+            className="btn-figma mt-4 w-full py-3 font-semibold text-white disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
-            {isGameStarted ? <RotateCcw className="w-5 h-5" /> : null}
-            {isTransactionInProgress ? "Processing..." : isGameStarted ? "Reset Game" : "Start Game"}
+            {isTransactionInProgress ? (
+              <>
+                <Loader size="sm" />
+                <span>Processing...</span>
+              </>
+            ) : (
+              <>
+                {isGameStarted ? <RotateCcw className="w-5 h-5" /> : null}
+                {!isWalletConnected 
+                  ? "Connect Wallet to Play"
+                  : isGameStarted 
+                    ? "Reset Game" 
+                    : "Start Game"}
+              </>
+            )}
           </button>
         </div>
       </div>

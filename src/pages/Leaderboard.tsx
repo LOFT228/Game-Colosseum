@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Header } from '../components/Header';
+import { Footer } from '../components/Footer';
 import { useWallet } from '../context/WalletContext';
 import { ChevronDown } from 'lucide-react';
 
@@ -40,7 +41,11 @@ export function Leaderboard() {
     const fetchLeaderboard = async () => {
       setIsLoading(true);
       try {
-        const response = await fetch('http://localhost:5000/api/leaderboard');
+        const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+        const leaderboardUrl = backendUrl 
+          ? `${backendUrl}/api/leaderboard`
+          : '/api/leaderboard';
+        const response = await fetch(leaderboardUrl);
         const data = await response.json();
         console.log('Leaderboard data received:', data);
         if (Array.isArray(data)) {
@@ -64,19 +69,33 @@ export function Leaderboard() {
   }, []);
 
   const formatWalletAddress = (address: string) => {
-    return `0x${address.substring(2, 6)}...${address.substring(address.length - 4)}`;
+    // Solana addresses are base58, no 0x prefix
+    if (address.length < 8) return address;
+    return `${address.substring(0, 4)}...${address.substring(address.length - 4)}`;
   };
 
-  const getRowColor = (index: number) => {
+  const getRowStyle = (index: number) => {
     switch (index) {
       case 0:
-        return 'bg-[#6b2d47]';
+        return {
+          background: 'rgba(234, 179, 8, 0.15)',
+          border: '1px solid rgba(234, 179, 8, 0.3)',
+        };
       case 1:
-        return 'bg-[#8b5a2b]';
+        return {
+          background: 'rgba(156, 163, 175, 0.15)',
+          border: '1px solid rgba(156, 163, 175, 0.3)',
+        };
       case 2:
-        return 'bg-[#6b6b2d]';
+        return {
+          background: 'rgba(180, 83, 9, 0.15)',
+          border: '1px solid rgba(180, 83, 9, 0.3)',
+        };
       default:
-        return 'bg-[#2d2d4b]';
+        return {
+          background: 'rgba(0, 0, 0, 0.4)',
+          border: '1px solid rgba(255, 255, 255, 0.1)',
+        };
     }
   };
 
@@ -105,18 +124,32 @@ export function Leaderboard() {
   }, [isDropdownOpen]);
 
   return (
-    <div className="w-full">
+    <div className="w-full min-h-screen flex flex-col">
       <Header />
-      <div className="w-full px-4 py-8">
+      <div className="w-full px-4 pt-24 pb-8">
         <div className="max-w-4xl mx-auto">
-          <div className="bg-[#15141c] rounded-2xl p-6">
+          <div 
+            className="rounded-2xl p-6"
+            style={{
+              background: 'rgba(0, 0, 0, 0.5)',
+              backdropFilter: 'blur(8px)',
+              WebkitBackdropFilter: 'blur(8px)',
+              border: '1px solid rgba(255, 255, 255, 0.1)',
+            }}
+          >
             <div className="flex justify-between items-center mb-6">
-              <h1 className="text-4xl font-bold text-[#836EF9]">Leaderboard</h1>
+              <h1 className="text-4xl font-bold text-white">
+                <span className="text-accent-italic" style={{ color: '#F8A887' }}>Leaderboard</span>
+              </h1>
               <button 
-                className="bg-[#836EF9] px-4 py-2 rounded-lg hover:bg-[#7a64e0]"
+                className="btn-figma btn-figma-sm px-4 py-2 font-semibold text-white"
                 onClick={() => {
                   setIsLoading(true);
-                  fetch('http://localhost:5000/api/leaderboard')
+                  const backendUrl = import.meta.env.VITE_BACKEND_URL || '';
+                  const leaderboardUrl = backendUrl 
+                    ? `${backendUrl}/api/leaderboard`
+                    : '/api/leaderboard';
+                  fetch(leaderboardUrl)
                     .then(res => res.json())
                     .then(data => {
                       console.log('Manual refresh data:', data);
@@ -140,7 +173,13 @@ export function Leaderboard() {
             
             {isLoading ? (
               <div className="flex justify-center items-center h-64">
-                <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[#836EF9]"></div>
+                <div 
+                  className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2"
+                  style={{
+                    borderTopColor: 'rgba(255, 255, 255, 0.8)',
+                    borderBottomColor: 'rgba(255, 255, 255, 0.2)',
+                  }}
+                ></div>
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -154,18 +193,45 @@ export function Leaderboard() {
                         <div className="flex items-center justify-end">
                           <div className="relative game-dropdown">
                             <button 
-                              className="flex items-center gap-1 bg-[#1C1D26] px-3 py-1 rounded-lg"
+                              className="flex items-center gap-1 px-3 py-1 rounded-lg text-white font-medium transition-all duration-200 hover:scale-105"
+                              style={{
+                                background: 'rgba(0, 0, 0, 0.5)',
+                                backdropFilter: 'blur(8px)',
+                                WebkitBackdropFilter: 'blur(8px)',
+                                border: '1px solid rgba(255, 255, 255, 0.1)',
+                              }}
                               onClick={() => setIsDropdownOpen(!isDropdownOpen)}
                             >
                               {selectedGame ? games.find(g => g.id === selectedGame)?.name || 'Select Game' : 'Select Game'}
                               <ChevronDown className="w-4 h-4" />
                             </button>
                             {isDropdownOpen && games.length > 0 && (
-                              <div className="absolute right-0 mt-1 w-40 bg-[#1C1D26] rounded-lg shadow-lg z-10">
+                              <div 
+                                className="absolute right-0 mt-1 w-40 rounded-lg shadow-lg z-10 overflow-hidden"
+                                style={{
+                                  background: 'rgba(0, 0, 0, 0.9)',
+                                  backdropFilter: 'blur(12px)',
+                                  WebkitBackdropFilter: 'blur(12px)',
+                                  border: '1px solid rgba(255, 255, 255, 0.15)',
+                                }}
+                              >
                                 {games.map(game => (
                                   <div 
                                     key={game.id}
-                                    className="px-1 py-2 hover:bg-[#A0055D] rounded-lg cursor-pointer text-center transition-all duration-500"
+                                    className="px-1 py-2 rounded-lg cursor-pointer text-center transition-all duration-200 hover:scale-105 text-white"
+                                    style={{
+                                      background: selectedGame === game.id ? 'rgba(255, 255, 255, 0.1)' : 'transparent',
+                                    }}
+                                    onMouseEnter={(e) => {
+                                      if (selectedGame !== game.id) {
+                                        e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
+                                      }
+                                    }}
+                                    onMouseLeave={(e) => {
+                                      if (selectedGame !== game.id) {
+                                        e.currentTarget.style.background = 'transparent';
+                                      }
+                                    }}
                                     onClick={() => handleGameSelect(game.id)}
                                   >
                                     {game.name}
@@ -189,13 +255,22 @@ export function Leaderboard() {
                       leaderboard.map((player, index) => (
                         <tr 
                           key={player.walletAddress} 
-                          className={`${getRowColor(index)} rounded-lg mb-2`}
+                          className="rounded-lg mb-2 transition-all duration-200 hover:scale-[1.01]"
+                          style={getRowStyle(index)}
                         >
                           <td className="px-4 py-3 text-xl font-bold rounded-l-lg">{index + 1}</td>
                           <td className="px-4 py-3">
-                            {formatWalletAddress(player.walletAddress)}
+                            <span className="font-mono">{formatWalletAddress(player.walletAddress)}</span>
                             {player.walletAddress === walletAddress && (
-                              <span className="ml-2 text-xs bg-[#836EF9] px-2 py-0.5 rounded-full">You</span>
+                              <span 
+                                className="ml-2 text-xs px-2 py-0.5 rounded-full text-white font-semibold"
+                                style={{
+                                  background: 'rgba(255, 255, 255, 0.15)',
+                                  border: '1px solid rgba(255, 255, 255, 0.3)',
+                                }}
+                              >
+                                You
+                              </span>
                             )}
                           </td>
                           <td className="px-4 py-3 text-right font-bold">{player.totalScore}</td>
@@ -212,6 +287,7 @@ export function Leaderboard() {
           </div>
         </div>
       </div>
+      <Footer className="mt-auto" />
     </div>
   );
 }
