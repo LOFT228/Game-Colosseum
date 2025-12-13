@@ -1,4 +1,4 @@
-# 🎮 GameColosseum
+# 🎮 GameColosseum - game-colosseum.vercel.app
 
 Gaming platform built on Solana blockchain. Compete, win, and earn on the fastest blockchain network.
 
